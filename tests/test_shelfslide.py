@@ -129,3 +129,10 @@ def test_simple_mode_ignores_read_filter(tmp_path):
         clean=False, simpleMode=True, read_filter="last_365_days",
     )
     assert [book.get_cover() for book in books] == [str(cover)]
+
+
+def test_filtered_iso_dates_use_the_same_format_for_sorting():
+    entries = [{"date": "20250102"}, {"date": "2025-02-01"}]
+    selected = shelfslide.filter_read_dates(entries, "this_year", date(2025, 3, 1))
+    assert sorted(book["date"] for book in selected) == ["2025-01-02", "2025-02-01"]
+    assert entries[0]["date"] == "20250102"

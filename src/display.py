@@ -92,7 +92,8 @@ class WaveshareDisplay(Display):
         self._epd.sleep()
 
     def _clear(self) -> None:
-        self._epd.Clear()
+        # A displayed cover leaves the panel asleep. Waking also clears it.
+        self._wake()
         self._epd.sleep()
 
     def _wake(self) -> None:

@@ -75,7 +75,8 @@ def filter_read_dates(entries, read_filter, today):
             logging.warning(f"Skipping '{entry['title']}' - missing or invalid read date")
             continue
         if first_day <= read_date <= today:
-            selected.append(entry)
+            # Existing slideshow modes sort dates as strings.
+            selected.append({**entry, "date": read_date.isoformat()})
     return selected
 
 ##
