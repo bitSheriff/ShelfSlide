@@ -60,3 +60,27 @@ def test_update_done_resets_state():
     show.update_done(make_books())
 
     assert show.interrupt_update is False
+
+
+def test_empty_refresh_keeps_display_by_default():
+    display = MockDisplay()
+    show = Slideshow.slideshow(600, make_books(), display)
+    show.run()
+    show.update_done([])
+    assert display.cleared is False
+
+
+def test_empty_filtered_refresh_clears_old_cover_only_once():
+    display = MockDisplay()
+    show = Slideshow.slideshow(600, make_books(), display)
+    show.run()
+    show.update_done([], clear_when_empty=True)
+    assert display.cleared is True
+
+    display.cleared = False
+    show.update_done([], clear_when_empty=True)
+    assert display.cleared is False
+
+    show.update_done(make_books()[1:], clear_when_empty=True)
+    show.run()
+    assert display.last_image_path == COVERS[1]

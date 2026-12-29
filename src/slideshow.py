@@ -49,7 +49,15 @@ class slideshow:
 
         pass
 
-    def update_done(self, book_list) -> None:
+    def update_done(self, book_list, clear_when_empty=False) -> None:
+        # E-ink would otherwise keep showing a cover that just aged out.
+        if clear_when_empty and self.__book_list and not book_list:
+            try:
+                self.__display.display_wakeUp()
+                self.__display.display_clear()
+            except Exception as e:
+                logging.error(f"Failed to clear the previous cover: {e}")
+
         # update the book list
         self.__book_list = book_list
         # reset the update flag

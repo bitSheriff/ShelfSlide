@@ -9,6 +9,7 @@ import logging
 import time
 import argparse
 import glob
+from datetime import date, timedelta
 
 ## own modules
 sys.path.append("..")
@@ -53,6 +54,29 @@ def sort_books(books, mode):
         return books
     newBk = books
     return newBk
+
+##
+# @brief Select books by read date before resolving or downloading covers.
+def filter_read_dates(entries, read_filter, today):
+    if read_filter == "all":
+        return entries
+    if read_filter == "this_year":
+        first_day = today.replace(month=1, day=1)
+    elif read_filter == "last_365_days":
+        first_day = today - timedelta(days=364)  # today counts as one day
+    else:
+        raise ValueError(f"Unknown books.readFilter: {read_filter!r}")
+
+    selected = []
+    for entry in entries:
+        try:
+            read_date = date.fromisoformat(entry.get('date'))
+        except (TypeError, ValueError):
+            logging.warning(f"Skipping '{entry['title']}' - missing or invalid read date")
+            continue
+        if first_day <= read_date <= today:
+            selected.append(entry)
+    return selected
 
 ##
 # Check if the cover was already downloaded once
@@ -143,7 +167,7 @@ def load_simple_bookLibrary(cover_dir):
 
 ##
 # @brief Update the book library from a git repository
-def update_bookLibrary(book_dir,cover_dir, is_git, slide_mode, offlineOnly, clean, simpleMode):
+def update_bookLibrary(book_dir, cover_dir, is_git, slide_mode, offlineOnly, clean, simpleMode, read_filter="all"):
     if is_git:
         original_directory = os.getcwd()
         os.chdir(book_dir)
@@ -156,6 +180,8 @@ def update_bookLibrary(book_dir,cover_dir, is_git, slide_mode, offlineOnly, clea
     with open(book_dir+"/books.json",'r') as file:
         books_file = json.load(file)
 
+    books_file['read'] = filter_read_dates(books_file['read'], read_filter, date.today())
+
     # check if the old covers should be removed before downloading the new
     if clean:
         clean_cache(cover_dir)
@@ -163,6 +189,14 @@ def update_bookLibrary(book_dir,cover_dir, is_git, slide_mode, offlineOnly, clea
     book_list = load_bookLibrary(books_file, cover_dir, offlineOnly)
     book_list = sort_books(book_list, slide_mode)
     return book_list
+
+def load_configured_books(config, offlineOnly):
+    books = config['books']
+    return update_bookLibrary(
+        books['dir'], os.path.join(books['dir'], "media"), books['git'],
+        config['slideshow']['mode'], offlineOnly, books['clean'], books['simpleMode'],
+        read_filter=books.get('readFilter', 'all'),
+    )
 
 def error_exit(display, text):
         logging.error(text)
@@ -234,13 +268,9 @@ def main():
         sys.exit(0)
 
     # get the books
-    book_list = update_bookLibrary( config_file['books']['dir'],
-                                    str(str(config_file['books']['dir']) + "/media"),
-                                    config_file['books']['git'],
-                                    config_file['slideshow']['mode'],
-                                    parser.offline,
-                                    config_file['books']['clean'],
-                                    config_file['books']['simpleMode'])
+    book_list = load_configured_books(config_file, parser.offline)
+    books = config_file['books']
+    filtering = not books['simpleMode'] and books.get('readFilter', 'all') != 'all'
 
     slideshow_sleep = max( config_file['slideshow']['interval'], SLIDESHOW_MIN_SLEEP)
 
@@ -261,18 +291,8 @@ def main():
 
         # check if an update is needed
         if slideshow.interrupt_update:
-                
-                # update the book list
-                book_list = update_bookLibrary( config_file['books']['dir'],
-                                    str(str(config_file['books']['dir']) + "/media"),
-                                    config_file['books']['git'],
-                                    config_file['slideshow']['mode'],
-                                    parser.offline,
-                                    config_file['books']['clean'],
-                                    config_file['books']['simpleMode'])
-
-                # update the slideshow with the new book list
-                slideshow.update_done(book_list)
+            book_list = load_configured_books(config_file, parser.offline)
+            slideshow.update_done(book_list, clear_when_empty=filtering)
 
 ##
 # @brief Main function
