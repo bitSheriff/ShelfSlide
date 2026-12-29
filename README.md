@@ -131,6 +131,21 @@ To start the application just execute the python file in the root directory of t
 python shelfslide.py
 ```
 
+#### Check cover links
+
+```shell
+python shelfslide.py --dryrun
+```
+
+`--dryrun` (`-d`) checks every `link` cover in the `books.json` under `books.dir`, even in simple mode.
+It skips local covers and downloads each linked file in full without saving it.
+It leaves the display and cache untouched and skips Git updates.
+
+The check reports each failed book and a summary. A successful download needs a 2xx HTTP response
+with a non-empty body. The check does not decode images.
+The exit status is `0` on success and `1` if a download fails or the book list cannot be read.
+Combining `--dryrun` with `--offline` exits with status `2` before making any requests.
+
 #### Adding books
 
 ##### Simple Mode

@@ -33,6 +33,71 @@ def download_covers(url, path):
         return False
 
 ##
+# @brief Check the whole download without saving a cover or using the cache
+def cover_link_error(url):
+    if not isinstance(url, str) or not url.strip():
+        return "missing cover URL"
+
+    try:
+        with requests.get(url, stream=True, timeout=10) as response:
+            if not 200 <= response.status_code < 300:
+                return f"HTTP {response.status_code}"
+            size = sum(len(chunk) for chunk in response.iter_content(chunk_size=65536))
+            if size == 0:
+                return "empty download"
+    except requests.exceptions.Timeout:
+        return "download timed out"
+    except requests.exceptions.ChunkedEncodingError:
+        return "incomplete download"
+    except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema, requests.exceptions.InvalidSchema):
+        return "invalid cover URL"
+    except requests.exceptions.RequestException as error:
+        return f"download failed ({type(error).__name__})"
+    return None
+
+
+##
+# @brief Check all cover links in the configured books.json
+def check_cover_links(config):
+    books = config.get("books") if isinstance(config, dict) else None
+    book_dir = books.get("dir") if isinstance(books, dict) else None
+    if not isinstance(book_dir, str) or not book_dir.strip():
+        print("Set books.dir in config.yaml to the directory containing books.json", file=sys.stderr)
+        return 1
+
+    path = os.path.join(book_dir, "books.json")
+    try:
+        with open(path, encoding="utf-8") as file:
+            library = json.load(file)
+        if not isinstance(library, dict) or not isinstance(library.get("read"), list):
+            raise ValueError("expected a list under 'read'")
+    except (OSError, ValueError) as error:
+        print(f"Cannot read {path}: {error}", file=sys.stderr)
+        return 1
+
+    passed = failed = local = 0
+    for index, entry in enumerate(library["read"], start=1):
+        if not isinstance(entry, dict):
+            entry = {}
+        cover = entry.get("cover")
+        if not isinstance(cover, dict) or cover.get("urlType") not in ("local", "link"):
+            error = "expected cover.urlType to be 'link' or 'local'"
+        elif cover["urlType"] == "local":
+            local += 1
+            continue
+        else:
+            error = cover_link_error(cover.get("url"))
+
+        if error:
+            failed += 1
+            print(f"Book {index} ({entry.get('title') or 'untitled'}): {error}", file=sys.stderr)
+        else:
+            passed += 1
+
+    print(f"Cover links: {passed} passed, {failed} failed, {local} local skipped")
+    return 1 if failed else 0
+
+##
 # @brief Generate a cover filename from the author and title
 def generate_coverfilename(author, title):
     author = author.replace(" ", "-").lower()
@@ -97,10 +162,11 @@ def config_args():
                                      description='Show your read books on an e-paper display',
                                      epilog='For more information please visit github.com/bitSheriff/ShelfSlide')
 
-    parser.add_argument('--offline', '-o', action='store_true', help='Option to run ShelfSlide offline, without downloading covers')
+    network = parser.add_mutually_exclusive_group()
+    network.add_argument('--offline', '-o', action='store_true', help='Option to run ShelfSlide offline, without downloading covers')
+    network.add_argument('--dryrun',  '-d', action='store_true', help='Check cover downloads in books.json and exit without starting the display')
     parser.add_argument('--clear',   '-c', action='store_true', help='Just clear the display and exit')
     parser.add_argument('--time',    '-t', default=0, type=int,  help='Time between slides in seconds')
-    parser.add_argument('--dryrun',  '-d', action='store_true', help='Dry run, test if all given links are valid')
     parser.add_argument('--update',  '-u', action='store_true', help='Update the application from the git repository')
     parser.add_argument('--verbose', '-v', action='store_true', help='Log all happenings')
     parser.add_argument('--show',    '-s', default="",          help='Show given picture')
@@ -188,12 +254,18 @@ def main():
     # configure the arg parser
     parser = config_args()
 
+    # load the config file
+    try:
+        with open('config.yaml', 'r') as file:
+            config_file = yaml.safe_load(file)
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        sys.exit(f"Cannot read config.yaml: {error}")
+
+    if parser.dryrun:
+        sys.exit(check_cover_links(config_file))
+
     # configure the logging
     logging_config(parser.verbose)
-
-    # load the config file
-    with open('config.yaml', 'r') as file:
-            config_file = yaml.safe_load(file)
 
     # configure the display
     display = Display.create_display(config_file['display']['type'],
@@ -210,10 +282,6 @@ def main():
         subprocess.run(["git", "pull"])
         print("Updated ShelfSlide\n Please restart the application")
         error_exit(display, "")
-
-    # check if the dryrun flag is set
-    if parser.dryrun:
-        raise NotImplementedError("Dry run not implemented yet")
 
     # check if the clear flag is set
     if parser.clear:
