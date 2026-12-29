@@ -92,7 +92,13 @@ def test_filtered_refresh_wakes_clears_and_sleeps_once(monkeypatch):
     driver = Mock()
     monkeypatch.setattr(WaveshareDisplay, "_init_epd", lambda self: setattr(self, "_epd", driver))
     display = WaveshareDisplay("epd7in5_V2", 800, 480, "BW", False)
+    # The standalone clear command already has an awake display.
+    display.display_clear()
+    assert driver.mock_calls == [call.Clear(), call.sleep()]
+
     show = Slideshow.slideshow(600, make_books(), display)
+    show.run()
+    driver.reset_mock()
 
     show.update_done([], clear_when_empty=True)
     show.update_done([], clear_when_empty=True)
