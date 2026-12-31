@@ -76,6 +76,7 @@ class WaveshareDisplay(Display):
 
         self._type = type
         self._epd = None
+        self._sleeping = False
         self._init_epd()
 
     def _init_epd(self) -> None:
@@ -89,15 +90,23 @@ class WaveshareDisplay(Display):
 
     def _send(self, image) -> None:
         self._epd.display(self._epd.getbuffer(image))
+        self._sleep()
+
+    def _sleep(self) -> None:
         self._epd.sleep()
+        self._sleeping = True
 
     def _clear(self) -> None:
+        # A slideshow leaves the panel asleep, but --clear starts awake.
+        if self._sleeping:
+            self._epd.init()
         self._epd.Clear()
-        self._epd.sleep()
+        self._sleep()
 
     def _wake(self) -> None:
         self._epd.init()
         self._epd.Clear()
+        self._sleeping = False
 
 
 ##

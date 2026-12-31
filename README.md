@@ -106,6 +106,16 @@ If set to `true` the `books.json` file and `media/`will be pulled from the git r
 `books.clean`
 If set to `true` the downloaded covers will get removed every time at startup.
 
+`books.readFilter`
+Choose which books to show in extended mode (`books.simpleMode: false`).
+Simple mode ignores this setting.
+
+| Value | Books shown |
+| --- | --- |
+| `all` (default) | All books, as in earlier versions |
+| `this_year` | Books read from January 1 of the current year through today |
+| `last_365_days` | Books read today or in the previous 364 days |
+
 `slideshow.interval`
 Interval in seconds between the covers.
 
@@ -160,7 +170,11 @@ In there you have to ways to add a cover:
 1. add a URL of an image, which will later get downloaded
 2. add a path to the image in the `media/` folder
 
-With this method you have the ability to add a _read date_ which can be used for filtering (_only show books read this year_) and sorting.
+Set the `date` of each book in `books.json` to the date you finished it, e.g. `"date": "2025-12-31"`.
+To show only books read this year, set `simpleMode: false` and `readFilter: "this_year"` under `books` in `config.yaml`.
+Both date filters use the device's local date at startup and at each six-hour library refresh.
+They skip books with missing, invalid or future dates before downloading covers.
+If the last matching book drops out at a refresh, ShelfSlide clears its cover and waits for new matches.
 
 ## Contributing
 

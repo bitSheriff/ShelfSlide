@@ -20,6 +20,7 @@ class slideshow:
         self.__time = period
         self.__book_list = book_list
         self.__display = display
+        self.__clear_pending = False
         self.__last_update = time.time()
         pass
 
@@ -49,7 +50,18 @@ class slideshow:
 
         pass
 
-    def update_done(self, book_list) -> None:
+    def update_done(self, book_list, clear_when_empty=False) -> None:
+        # Retry a failed clear on the next library refresh, not every frame.
+        if book_list or not clear_when_empty:
+            self.__clear_pending = False
+        elif self.__book_list or self.__clear_pending:
+            try:
+                self.__display.display_clear()
+                self.__clear_pending = False
+            except Exception as e:
+                self.__clear_pending = True
+                logging.error(f"Failed to clear the previous cover: {e}")
+
         # update the book list
         self.__book_list = book_list
         # reset the update flag
